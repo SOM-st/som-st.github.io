@@ -1,25 +1,24 @@
-/* eslint-disable no-use-before-define */
 /*
-* Copyright (c) 2014-2019 Stefan Marr, mail@stefan-marr.de
-*
-* Permission is hereby granted, free of charge, to any person obtaining a copy
-* of this software and associated documentation files (the "Software"), to deal
-* in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-* copies of the Software, and to permit persons to whom the Software is
-* furnished to do so, subject to the following conditions:
-*
-* The above copyright notice and this permission notice shall be included in
-* all copies or substantial portions of the Software.
-*
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-* OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-* THE SOFTWARE.
-*/
+ * Copyright (c) 2014-2019 Stefan Marr, mail@stefan-marr.de
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
 // @ts-check
 
 import { RuntimeException } from '../../lib/exceptions.js';
@@ -67,10 +66,9 @@ export class SInteger extends SAbstractObject {
 
   primAdd(right) {
     if (right instanceof SBigInteger) {
-      return intOrBigInt(
-        right.getEmbeddedBigInteger() + BigInt(this.intVal), universe,
-      );
-    } if (right instanceof SDouble) {
+      return intOrBigInt(right.getEmbeddedBigInteger() + BigInt(this.intVal), universe);
+    }
+    if (right instanceof SDouble) {
       return this.toDouble().primAdd(right);
     }
     const r = right.getEmbeddedInteger();
@@ -79,10 +77,9 @@ export class SInteger extends SAbstractObject {
 
   primSubtract(right) {
     if (right instanceof SBigInteger) {
-      return intOrBigInt(
-        BigInt(this.intVal) - right.getEmbeddedBigInteger(), universe,
-      );
-    } if (right instanceof SDouble) {
+      return intOrBigInt(BigInt(this.intVal) - right.getEmbeddedBigInteger(), universe);
+    }
+    if (right instanceof SDouble) {
       return this.toDouble().primSubtract(right);
     }
     const r = right.getEmbeddedInteger();
@@ -91,10 +88,9 @@ export class SInteger extends SAbstractObject {
 
   primMultiply(right) {
     if (right instanceof SBigInteger) {
-      return intOrBigInt(
-        right.getEmbeddedBigInteger().multiply(this.intVal), universe,
-      );
-    } if (right instanceof SDouble) {
+      return intOrBigInt(right.getEmbeddedBigInteger() * BigInt(this.intVal), universe);
+    }
+    if (right instanceof SDouble) {
       return this.toDouble().primMultiply(right);
     }
     const r = right.getEmbeddedInteger();
@@ -115,23 +111,25 @@ export class SInteger extends SAbstractObject {
 
   primIntDiv(right) {
     if (right instanceof SBigInteger) {
-      const result = BigInt(this.intVal).divide(right.getEmbeddedBigInteger());
-      return universe.newBigInteger(result);
-    } if (right instanceof SDouble) {
+      return intOrBigInt(BigInt(this.intVal) / right.getEmbeddedBigInteger(), universe);
+    }
+    if (right instanceof SDouble) {
       return this.toDouble().primIntDiv(right);
     }
-    const result = Math.floor(this.intVal / right.getEmbeddedInteger());
-    return universe.newInteger(result);
+    const r = right.getEmbeddedInteger();
+    checkDivisor(r);
+    return intOrBigInt(Math.floor(this.intVal / r), universe);
   }
 
   primModulo(right) {
     if (right instanceof SBigInteger) {
-      const result = BigInt(this.intVal).mod(right.getEmbeddedBigInteger());
-      return universe.newBigInteger(result);
-    } if (right instanceof SDouble) {
+      return bigIntModulo(BigInt(this.intVal), right.getEmbeddedBigInteger());
+    }
+    if (right instanceof SDouble) {
       return this.toDouble().primModulo(right);
     }
     const r = right.getEmbeddedInteger();
+    checkDivisor(r);
     // Java has Math.floorMod, JavaScript can use this
     // but it is likely to be very inefficient
     const result = Math.floor(((this.intVal % r) + r) % r);
@@ -142,22 +140,25 @@ export class SInteger extends SAbstractObject {
     if (right instanceof SInteger) {
       return universe.newInteger(this.intVal & right.getEmbeddedInteger());
     }
+
+    if (right instanceof SBigInteger) {
+      return intOrBigInt(BigInt(this.intVal) & right.getEmbeddedBigInteger(), universe);
+    }
+
     notYetImplemented(); // not supported by the library and, not sure what semantics should be
     return null;
   }
 
   primEquals(right) {
     let result;
-    if (right instanceof SBigInteger) {
-      result = BigInt(this.intVal).equals(right.getEmbeddedBigInteger());
-    } else if (right instanceof SDouble) {
+    if (right instanceof SDouble) {
       result = this.intVal === right.getEmbeddedDouble();
     } else if (right instanceof SInteger) {
       result = this.intVal === right.getEmbeddedInteger();
     } else {
       result = false;
     }
-    return (result) ? universe.trueObject : universe.falseObject;
+    return result ? universe.trueObject : universe.falseObject;
   }
 
   prim32BitUnsignedValue() {
@@ -171,11 +172,35 @@ export class SInteger extends SAbstractObject {
   }
 }
 
+function checkDivisor(divisor) {
+  if (Number(divisor) === 0) {
+    universe.errorExit('Division by zero.');
+  }
+}
+
+/** The result has the sign of the divisor, as for SInteger. */
+function bigIntModulo(left, right) {
+  checkDivisor(right);
+  return intOrBigInt(((left % right) + right) % right, universe);
+}
+
+/** Convert a JavaScript number without fractional part to a SOM integer. */
+export function integerFromDouble(val) {
+  if (!Number.isFinite(val)) {
+    universe.errorExit(`Cannot convert ${val} to an Integer.`);
+  }
+  return intOrBigInt(val, universe);
+}
+
 function asFloat(obj) {
   if (obj instanceof SDouble) {
     return obj.getEmbeddedDouble();
-  } if (obj instanceof SInteger) {
+  }
+  if (obj instanceof SInteger) {
     return obj.getEmbeddedInteger();
+  }
+  if (obj instanceof SBigInteger) {
+    return Number(obj.getEmbeddedBigInteger());
   }
   throw new RuntimeException(`Cannot coerce ${obj} to Double!`);
 }
@@ -204,11 +229,15 @@ export class SDouble extends SAbstractObject {
 
   primAsInteger() {
     const val = this.doubleVal > 0 ? Math.floor(this.doubleVal) : Math.ceil(this.doubleVal);
-    return universe.newInteger(val);
+    return integerFromDouble(val);
   }
 
   primAsString() {
-    return universe.newString(this.doubleVal.toString());
+    let val = this.doubleVal.toString();
+    if (!val.includes('.') && !Number.isNaN(this.doubleVal)) {
+      val += '.0'; // ensure that we have a decimal point
+    }
+    return universe.newString(val);
   }
 
   primSubtract(right) {
@@ -220,7 +249,9 @@ export class SDouble extends SAbstractObject {
   }
 
   primIntDiv(right) {
-    return universe.newInteger(Math.floor(this.doubleVal / asFloat(right)));
+    const r = asFloat(right);
+    checkDivisor(r);
+    return integerFromDouble(Math.floor(this.doubleVal / r));
   }
 
   primModulo(right) {
@@ -228,11 +259,12 @@ export class SDouble extends SAbstractObject {
   }
 
   primEquals(right) {
-    return (this.doubleVal === asFloat(right)) ? universe.trueObject : universe.falseObject;
+    const isNumber = right instanceof SDouble || right instanceof SInteger || right instanceof SBigInteger;
+    return isNumber && this.doubleVal === asFloat(right) ? universe.trueObject : universe.falseObject;
   }
 
   primLessThan(right) {
-    return (this.doubleVal < asFloat(right)) ? universe.trueObject : universe.falseObject;
+    return this.doubleVal < asFloat(right) ? universe.trueObject : universe.falseObject;
   }
 }
 
@@ -261,7 +293,7 @@ export class SBigInteger extends SAbstractObject {
     } else {
       result = this.bigIntVal < right.getEmbeddedBigInteger();
     }
-    return (result) ? universe.trueObject : universe.falseObject;
+    return result ? universe.trueObject : universe.falseObject;
   }
 
   primAsString() {
@@ -270,8 +302,9 @@ export class SBigInteger extends SAbstractObject {
 
   primAdd(right) {
     if (right instanceof SBigInteger) {
-      return universe.newBigInteger(right.getEmbeddedBigInteger() + this.bigIntVal);
-    } if (right instanceof SDouble) {
+      return intOrBigInt(right.getEmbeddedBigInteger() + this.bigIntVal, universe);
+    }
+    if (right instanceof SDouble) {
       return universe.newDouble(Number(this.bigIntVal) + right.getEmbeddedDouble());
     }
     return intOrBigInt(this.bigIntVal + BigInt(right.getEmbeddedInteger()), universe);
@@ -286,7 +319,7 @@ export class SBigInteger extends SAbstractObject {
     } else {
       result = this.bigIntVal - BigInt(right.getEmbeddedInteger());
     }
-    return universe.newBigInteger(result);
+    return intOrBigInt(result, universe);
   }
 
   primMultiply(right) {
@@ -296,9 +329,9 @@ export class SBigInteger extends SAbstractObject {
     } else if (right instanceof SDouble) {
       return universe.newDouble(Number(this.bigIntVal) * right.getEmbeddedDouble());
     } else {
-      result = this.bigIntVal * right.getEmbeddedInteger();
+      result = this.bigIntVal * BigInt(right.getEmbeddedInteger());
     }
-    return universe.newBigInteger(result);
+    return intOrBigInt(result, universe);
   }
 
   primDoubleDiv(right) {
@@ -321,25 +354,34 @@ export class SBigInteger extends SAbstractObject {
     } else if (right instanceof SDouble) {
       return universe.newDouble(Number(this.bigIntVal)).primIntDiv(right);
     } else {
-      result = this.bigIntVal / right.getEmbeddedInteger();
+      const r = right.getEmbeddedInteger();
+      checkDivisor(r);
+      result = this.bigIntVal / BigInt(r);
     }
-    return universe.newBigInteger(result);
+    return intOrBigInt(result, universe);
   }
 
   primModulo(right) {
-    let result;
     if (right instanceof SBigInteger) {
-      result = this.bigIntVal % right.getEmbeddedBigInteger();
-    } else if (right instanceof SDouble) {
-      return universe.newDouble(Number(this.bigIntVal)).primModulo(right);
-    } else {
-      result = this.bigIntVal % right.getEmbeddedInteger();
+      return bigIntModulo(this.bigIntVal, right.getEmbeddedBigInteger());
     }
-    return universe.newBigInteger(result);
+    if (right instanceof SDouble) {
+      return universe.newDouble(Number(this.bigIntVal)).primModulo(right);
+    }
+    return bigIntModulo(this.bigIntVal, BigInt(right.getEmbeddedInteger()));
   }
 
-  primAnd(_right) {
+  primAnd(right) {
+    if (right instanceof SBigInteger) {
+      return intOrBigInt(this.bigIntVal & right.getEmbeddedBigInteger(), universe);
+    }
+
+    if (right instanceof SInteger) {
+      return intOrBigInt(this.bigIntVal & BigInt(right.getEmbeddedInteger()), universe);
+    }
+
     notYetImplemented(); // not supported by the library and, not sure what semantics should be
+    return null;
   }
 
   primEquals(right) {
@@ -353,7 +395,7 @@ export class SBigInteger extends SAbstractObject {
     } else {
       result = false;
     }
-    return (result) ? universe.trueObject : universe.falseObject;
+    return result ? universe.trueObject : universe.falseObject;
   }
 
   prim32BitUnsignedValue() {

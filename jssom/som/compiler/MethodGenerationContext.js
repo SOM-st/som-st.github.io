@@ -1,24 +1,24 @@
 /*
-* Copyright (c) 2014 Stefan Marr, mail@stefan-marr.de
-*
-* Permission is hereby granted, free of charge, to any person obtaining a copy
-* of this software and associated documentation files (the "Software"), to deal
-* in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-* copies of the Software, and to permit persons to whom the Software is
-* furnished to do so, subject to the following conditions:
-*
-* The above copyright notice and this permission notice shall be included in
-* all copies or substantial portions of the Software.
-*
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-* OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-* THE SOFTWARE.
-*/
+ * Copyright (c) 2014 Stefan Marr, mail@stefan-marr.de
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
 // @ts-check
 
 import { IllegalStateException } from '../../lib/exceptions.js';
@@ -80,16 +80,23 @@ export class MethodGenerationContext {
     }
 
     // return the method - the holder field is to be set later on!
-    return universe.newMethod(this.signature,
+    return universe.newMethod(
+      this.signature,
       this.getSourceSectionForMethod(sourceSection),
-      body, this.locals.length);
+      body,
+      this.locals.length
+    );
   }
 
   getSourceSectionForMethod(ssBody) {
     return new SourceSection(
       `${this.holderGenc.getName().getString()}>>${this.signature.toString()}`,
-      ssBody.startLine(), ssBody.startColumn(),
-      ssBody.charIndex(), ssBody.length(),
+      ssBody.startLine(),
+
+      ssBody.startColumn(),
+      ssBody.charIndex(),
+
+      ssBody.length()
     );
   }
 
@@ -111,18 +118,8 @@ export class MethodGenerationContext {
     this.argNames.push(arg);
   }
 
-  addArgumentIfAbsent(arg) {
-    if (this.argNames.indexOf(arg) !== -1) {
-      return;
-    }
-    this.addArgument(arg);
-  }
-
-  addLocalIfAbsent(local) {
-    if (this.localNames.indexOf(local) !== -1) {
-      return;
-    }
-    this.addLocal(local);
+  hasArgOrLocal(name) {
+    return this.argNames.includes(name) || this.localNames.includes(name);
   }
 
   addLocal(local) {
@@ -147,8 +144,7 @@ export class MethodGenerationContext {
   }
 
   getContextLevel(varName) {
-    if (this.localNames.indexOf(varName) !== -1
-            || this.argNames.indexOf(varName) !== -1) {
+    if (this.localNames.indexOf(varName) !== -1 || this.argNames.indexOf(varName) !== -1) {
       return 0;
     }
 
@@ -179,7 +175,11 @@ export class MethodGenerationContext {
     const self = this.getVariable('self');
     return self.getSuperReadNode(
       this.getOuterSelfContextLevel(),
-      this.holderGenc.getName(), this.holderGenc.isClassSide(), source,
+      this.holderGenc.getName(),
+
+      this.holderGenc.isClassSide(),
+
+      source
     );
   }
 
@@ -190,29 +190,33 @@ export class MethodGenerationContext {
 
   getLocalWriteNode(variableName, valExpr, source) {
     const variable = this.getVariable(variableName);
-    return variable.getWriteNode(this.getContextLevel(variableName),
-      valExpr, source);
+    return variable.getWriteNode(
+      this.getContextLevel(variableName),
+      valExpr,
+
+      source
+    );
   }
 
   getNonLocalReturn(expr, source) {
     this.makeCatchNonLocalReturn();
-    return factory.createNonLocalReturn(
-      expr, this.getOuterSelfContextLevel(), source,
-    );
+    return factory.createNonLocalReturn(expr, this.getOuterSelfContextLevel(), source);
   }
 
   getSelfRead(source) {
-    return this.getVariable('self').getReadNode(
-      this.getContextLevel('self'), source,
-    );
+    return this.getVariable('self').getReadNode(this.getContextLevel('self'), source);
   }
 
   getObjectFieldRead(fieldName, source) {
     if (!this.holderGenc.hasField(fieldName)) {
       return null;
     }
-    return factory.createFieldRead(this.getSelfRead(source),
-      this.holderGenc.getFieldIndex(fieldName), source);
+    return factory.createFieldRead(
+      this.getSelfRead(source),
+      this.holderGenc.getFieldIndex(fieldName),
+
+      source
+    );
   }
 
   getGlobalRead(varName, source) {
@@ -224,14 +228,13 @@ export class MethodGenerationContext {
       return null;
     }
 
-    return factory.createFieldWrite(this.getSelfRead(source), exp,
-      this.holderGenc.getFieldIndex(fieldName), source);
+    return factory.createFieldWrite(this.getSelfRead(source), exp, this.holderGenc.getFieldIndex(fieldName), source);
   }
 
   /**
-     * @returns {Number} of explicit arguments,
-     *         i.e., excluding the implicit 'self' argument
-     */
+   * @returns {Number} of explicit arguments,
+   *         i.e., excluding the implicit 'self' argument
+   */
   getNumberOfArguments() {
     return this.args.length;
   }

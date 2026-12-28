@@ -1,27 +1,25 @@
 /*
-* Copyright (c) 2014 Stefan Marr, mail@stefan-marr.de
-*
-* Permission is hereby granted, free of charge, to any person obtaining a copy
-* of this software and associated documentation files (the "Software"), to deal
-* in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-* copies of the Software, and to permit persons to whom the Software is
-* furnished to do so, subject to the following conditions:
-*
-* The above copyright notice and this permission notice shall be included in
-* all copies or substantial portions of the Software.
-*
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-* OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-* THE SOFTWARE.
-*/
+ * Copyright (c) 2014 Stefan Marr, mail@stefan-marr.de
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
 // @ts-check
-
-import { RuntimeException } from '../../lib/exceptions.js';
 
 import { Lexer } from './Lexer.js';
 import { Sym } from './Symbol.js';
@@ -29,86 +27,67 @@ import { MethodGenerationContext } from './MethodGenerationContext.js';
 import { SourceSection } from './SourceSection.js';
 
 import {
-  createGlobalRead, createSequence, createBlockNode, createMessageSend, createLiteralNode,
+  createGlobalRead,
+  createSequence,
+  createBlockNode,
+  createMessageSend,
+  createLiteralNode
 } from '../interpreter/NodeFactory.js';
 
 import { universe } from '../vm/Universe.js';
 
 import { intOrBigInt } from '../../lib/platform.js';
+import { ParseError, ParseErrorWithSymbolList } from '../../lib/exceptions.js';
 
 function isIdentifier(sym) {
   return sym === Sym.Identifier || sym === Sym.Primitive;
 }
 
-function printableSymbol(sym) {
-  return sym === Sym.Integer || sym === Sym.Double || sym >= Sym.STString;
-}
+const singleOpSyms = [
+  Sym.Not,
+  Sym.And,
+  Sym.Or,
+  Sym.Star,
+  Sym.Div,
+  Sym.Mod,
+  Sym.Plus,
+  Sym.Equal,
+  Sym.More,
+  Sym.Less,
+  Sym.Comma,
+  Sym.At,
+  Sym.Per,
+  Sym.Minus,
+  Sym.NONE
+];
 
-class ParseError {
-  constructor(message, expected, parser) {
-    this.message = message;
-    this.expected = expected;
-
-    this.sourceCoordinate = parser.getCoordinate();
-    this.text = parser.getText();
-    this.currentLine = parser.getLexer().getCurrentLine();
-    this.fileName = parser.getFileName();
-    this.found = parser.getSym();
-  }
-
-  expectedSymbolAsString() {
-    return Sym.toString(this.expected);
-  }
-
-  toString() {
-    let msg = `%(file)s:%(line)d:%(column)d: error: ${this.message}`;
-    let foundStr;
-    if (printableSymbol(this.found)) {
-      foundStr = `${Sym.toString(this.found)} (${this.text})`;
-    } else {
-      foundStr = Sym.toString(this.found);
-    }
-    msg += `: ${this.currentLine}`;
-    const expectedStr = this.expectedSymbolAsString();
-
-    msg = msg.replace('%(file)s', this.fileName);
-    msg = msg.replace('%(line)d', this.sourceCoordinate.startLine);
-    msg = msg.replace('%(column)d', this.sourceCoordinate.startColumn);
-    msg = msg.replace('%(expected)s', expectedStr);
-    msg = msg.replace('%(found)s', foundStr);
-    return msg;
-  }
-}
-
-class ParseErrorWithSymbolList extends ParseError {
-  expectedSymbolAsString() {
-    let sb = '';
-    let deliminator = '';
-
-    for (const s of this.expected) {
-      sb += deliminator;
-      sb += s;
-      deliminator = ', ';
-    }
-    return sb;
-  }
-}
-
-const singleOpSyms = [Sym.Not, Sym.And, Sym.Or, Sym.Star, Sym.Div,
-  Sym.Mod, Sym.Plus, Sym.Equal, Sym.More, Sym.Less,
-  Sym.Comma, Sym.At, Sym.Per, Sym.NONE];
-
-const binaryOpSyms = [Sym.Or, Sym.Comma, Sym.Minus, Sym.Equal, Sym.Not,
-  Sym.And, Sym.Or, Sym.Star, Sym.Div, Sym.Mod,
-  Sym.Plus, Sym.Equal, Sym.More, Sym.Less, Sym.Comma,
-  Sym.At, Sym.Per, Sym.NONE];
+const binaryOpSyms = [
+  Sym.Or,
+  Sym.Comma,
+  Sym.Minus,
+  Sym.Equal,
+  Sym.Not,
+  Sym.And,
+  Sym.Or,
+  Sym.Star,
+  Sym.Div,
+  Sym.Mod,
+  Sym.Plus,
+  Sym.Equal,
+  Sym.More,
+  Sym.Less,
+  Sym.Comma,
+  Sym.At,
+  Sym.Per,
+  Sym.NONE
+];
 
 const keywordSelectorSyms = [Sym.Keyword, Sym.KeywordSequence];
 
 export class Parser {
   constructor(fileContent, fileName) {
     this.fileName = fileName;
-    this.lexer = new Lexer(fileContent);
+    this.lexer = new Lexer(fileContent, this);
     this.sym = Sym.NONE;
     this.text = null;
     this.nextSym = Sym.NONE;
@@ -134,8 +113,7 @@ export class Parser {
   }
 
   toString() {
-    return `Parser(${this.fileName}, ${
-      this.getCoordinate().toString()})`;
+    return `Parser(${this.fileName}, ${this.getCoordinate().toString()})`;
   }
 
   getCoordinate() {
@@ -152,25 +130,29 @@ export class Parser {
     this.expect(Sym.NewTerm);
     this.instanceFields(cgenc);
 
-    while (isIdentifier(this.sym) || this.sym === Sym.Keyword
-            || this.sym === Sym.OperatorSequence || this.symIn(binaryOpSyms)) {
+    while (
+      isIdentifier(this.sym) ||
+      this.sym === Sym.Keyword ||
+      this.sym === Sym.OperatorSequence ||
+      this.symIn(binaryOpSyms)
+    ) {
       const mgenc = new MethodGenerationContext(cgenc, null, false);
       const methodBody = this.method(mgenc);
-      cgenc.addInstanceMethod(
-        mgenc.assemble(methodBody, this.lastMethodsSourceSection),
-      );
+      cgenc.addInstanceMethod(mgenc.assemble(methodBody, this.lastMethodsSourceSection));
     }
 
     if (this.accept(Sym.Separator)) {
       cgenc.setClassSide(true);
       this.classFields(cgenc);
-      while (isIdentifier(this.sym) || this.sym === Sym.Keyword
-                || this.sym === Sym.OperatorSequence || this.symIn(binaryOpSyms)) {
+      while (
+        isIdentifier(this.sym) ||
+        this.sym === Sym.Keyword ||
+        this.sym === Sym.OperatorSequence ||
+        this.symIn(binaryOpSyms)
+      ) {
         const mgenc = new MethodGenerationContext(cgenc, null, false);
         const methodBody = this.method(mgenc);
-        cgenc.addClassMethod(
-          mgenc.assemble(methodBody, this.lastMethodsSourceSection),
-        );
+        cgenc.addClassMethod(mgenc.assemble(methodBody, this.lastMethodsSourceSection));
       }
     }
     this.expect(Sym.EndTerm);
@@ -190,8 +172,7 @@ export class Parser {
     if (superName.getString() !== 'nil') {
       const superClass = universe.loadClass(superName);
       if (superClass === null) {
-        throw new ParseError(`Super class ${superName.getString()
-        } could not be loaded`, Sym.NONE, this);
+        throw new ParseError(`Super class ${superName.getString()} could not be loaded`, Sym.NONE, this);
       }
 
       cgenc.setInstanceFieldsOfSuper(superClass.getInstanceFields());
@@ -220,24 +201,29 @@ export class Parser {
   }
 
   expect(s) {
-    if (this.accept(s)) { return true; }
+    if (this.accept(s)) {
+      return true;
+    }
 
-    throw new ParseError('Unexpected symbol. Expected %(expected)s, but found '
-            + '%(found)s', s, this);
+    throw new ParseError('Unexpected symbol. Expected %(expected)s, but found ' + '%(found)s', s, this);
   }
 
   expectOneOf(ss) {
-    if (this.acceptOneOf(ss)) { return true; }
+    if (this.acceptOneOf(ss)) {
+      return true;
+    }
 
-    throw new ParseErrorWithSymbolList('Unexpected symbol. Expected one of '
-            + '%(expected)s, but found %(found)s', ss, this);
+    throw new ParseErrorWithSymbolList(
+      'Unexpected symbol. Expected one of ' + '%(expected)s, but found %(found)s',
+      ss,
+      this
+    );
   }
 
   instanceFields(cgenc) {
     if (this.accept(Sym.Or)) {
       while (isIdentifier(this.sym)) {
-        const v = this.variable();
-        cgenc.addInstanceField(universe.symbolFor(v));
+        cgenc.addInstanceField(this.newField(cgenc));
       }
       this.expect(Sym.Or);
     }
@@ -246,8 +232,7 @@ export class Parser {
   classFields(cgenc) {
     if (this.accept(Sym.Or)) {
       while (isIdentifier(this.sym)) {
-        const v = this.variable();
-        cgenc.addClassField(universe.symbolFor(v));
+        cgenc.addClassField(this.newField(cgenc));
       }
       this.expect(Sym.Or);
     }
@@ -255,13 +240,44 @@ export class Parser {
 
   getSource(coord) {
     return new SourceSection(
-      'method', coord.startLine, coord.startColumn, coord.charIndex,
-      this.lexer.getNumberOfCharactersRead() - coord.charIndex,
+      'method',
+      coord.startLine,
+      coord.startColumn,
+      coord.charIndex,
+      this.lexer.getNumberOfCharactersRead() - coord.charIndex
     );
+  }
+
+  newField(cgenc) {
+    const name = this.variable();
+    const symbol = universe.symbolFor(name);
+
+    if (cgenc.hasField(symbol)) {
+      const reason = cgenc.isOwnField(symbol)
+        ? 'has already been defined in this class'
+        : 'is already defined in a superclass';
+      throw new ParseError(`Field '${name}' ${reason}.`, Sym.NONE, this);
+    }
+    return symbol;
+  }
+
+  newVariable(mgenc) {
+    const name = this.variable();
+
+    if (mgenc.hasArgOrLocal(name)) {
+      throw new ParseError(`Variable '${name}' shadows another of the same name`, Sym.NONE, this);
+    }
+    return name;
   }
 
   method(mgenc) {
     this.pattern(mgenc);
+
+    if (mgenc.getHolder().hasMethod(mgenc.getSignature())) {
+      const name = mgenc.getSignature().getString();
+      throw new ParseError(`Method '${name}' has already been defined in this class.`, Sym.NONE, this);
+    }
+
     this.expect(Sym.Equal);
     if (this.sym === Sym.Primitive) {
       mgenc.markAsPrimitive();
@@ -276,7 +292,7 @@ export class Parser {
   }
 
   pattern(mgenc) {
-    mgenc.addArgumentIfAbsent('self'); // TODO: can we do that optionally?
+    mgenc.addArgument('self'); // TODO: can we do that optionally?
     switch (this.sym) {
       case Sym.Identifier:
       case Sym.Primitive:
@@ -297,16 +313,15 @@ export class Parser {
 
   binaryPattern(mgenc) {
     mgenc.setSignature(this.binarySelector());
-    mgenc.addArgumentIfAbsent(this.argument());
+    mgenc.addArgument(this.newVariable(mgenc));
   }
 
   keywordPattern(mgenc) {
     let kw = '';
     do {
       kw += this.keyword();
-      mgenc.addArgumentIfAbsent(this.argument());
-    }
-    while (this.sym === Sym.Keyword);
+      mgenc.addArgument(this.newVariable(mgenc));
+    } while (this.sym === Sym.Keyword);
 
     mgenc.setSignature(universe.symbolFor(kw.toString()));
   }
@@ -328,13 +343,13 @@ export class Parser {
   binarySelector() {
     const s = this.text;
 
-    if (this.accept(Sym.Or)) { /* noop */
-    } else if (this.accept(Sym.Comma)) { /* noop */
-    } else if (this.accept(Sym.Minus)) { /* noop */
-    } else if (this.accept(Sym.Equal)) { /* noop */
-    } else if (this.acceptOneOf(singleOpSyms)) { /* noop */
-    } else if (this.accept(Sym.OperatorSequence)) { /* noop */
-    } else { this.expect(Sym.NONE); }
+    if (this.acceptOneOf(singleOpSyms)) {
+      /* noop */
+    } else if (this.accept(Sym.OperatorSequence)) {
+      /* noop */
+    } else {
+      this.expect(Sym.NONE);
+    }
 
     return universe.symbolFor(s);
   }
@@ -354,10 +369,6 @@ export class Parser {
     return s;
   }
 
-  argument() {
-    return this.variable();
-  }
-
   blockContents(mgenc) {
     if (this.accept(Sym.Or)) {
       this.locals(mgenc);
@@ -368,7 +379,7 @@ export class Parser {
 
   locals(mgenc) {
     while (isIdentifier(this.sym)) {
-      mgenc.addLocalIfAbsent(this.variable());
+      mgenc.addLocal(this.newVariable(mgenc));
     }
   }
 
@@ -376,14 +387,15 @@ export class Parser {
     const coord = this.getCoordinate();
     const expressions = [];
 
-    // eslint-disable-next-line no-constant-condition
     while (true) {
       if (this.accept(Sym.Exit)) {
         expressions.push(this.result(mgenc));
         return this.createSequenceNode(coord, expressions);
-      } if (this.sym === Sym.EndBlock) {
+      }
+      if (this.sym === Sym.EndBlock) {
         return this.createSequenceNode(coord, expressions);
-      } if (this.sym === Sym.EndTerm) {
+      }
+      if (this.sym === Sym.EndTerm) {
         // the end of the method has been found (EndTerm) - make it implicitly
         // return "self"
         const self = this.variableRead(mgenc, 'self', this.getSource(this.getCoordinate()));
@@ -399,7 +411,8 @@ export class Parser {
   createSequenceNode(coord, expressions) {
     if (expressions.length === 0) {
       return createGlobalRead(universe.symbolFor('nil'), this.getSource(coord));
-    } if (expressions.length === 1) {
+    }
+    if (expressions.length === 1) {
       return expressions[0];
     }
     return createSequence(expressions.slice(), this.getSource(coord));
@@ -433,9 +446,12 @@ export class Parser {
     const coord = this.getCoordinate();
 
     if (!isIdentifier(this.sym)) {
-      throw new ParseError('Assignments should always target variables or'
-                + ' fields, but found instead a %(found)s',
-      Sym.Identifier, this);
+      throw new ParseError(
+        'Assignments should always target variables or' + ' fields, but found instead a %(found)s',
+        Sym.Identifier,
+
+        this
+      );
     }
     const variable = this.assignment();
 
@@ -459,8 +475,12 @@ export class Parser {
 
   evaluation(mgenc) {
     let exp = this.primary(mgenc);
-    if (isIdentifier(this.sym) || this.sym === Sym.Keyword
-            || this.sym === Sym.OperatorSequence || this.symIn(binaryOpSyms)) {
+    if (
+      isIdentifier(this.sym) ||
+      this.sym === Sym.Keyword ||
+      this.sym === Sym.OperatorSequence ||
+      this.symIn(binaryOpSyms)
+    ) {
       exp = this.messages(mgenc, exp);
     }
     return exp;
@@ -530,9 +550,7 @@ export class Parser {
   unaryMessage(receiver) {
     const coord = this.getCoordinate();
     const selector = this.unarySelector();
-    return createMessageSend(
-      selector, [receiver], this.getSource(coord),
-    );
+    return createMessageSend(selector, [receiver], this.getSource(coord));
   }
 
   binaryMessage(mgenc, receiver) {
@@ -540,9 +558,7 @@ export class Parser {
     const msg = this.binarySelector();
     const operand = this.binaryOperand(mgenc);
 
-    return createMessageSend(
-      msg, [receiver, operand], this.getSource(coord),
-    );
+    return createMessageSend(msg, [receiver, operand], this.getSource(coord));
   }
 
   binaryOperand(mgenc) {
@@ -567,14 +583,11 @@ export class Parser {
     do {
       kw += this.keyword();
       args.push(this.formula(mgenc));
-    }
-    while (this.sym === Sym.Keyword);
+    } while (this.sym === Sym.Keyword);
 
     const msg = universe.symbolFor(kw);
 
-    return createMessageSend(
-      msg, args.slice(), this.getSource(coord),
-    );
+    return createMessageSend(msg, args.slice(), this.getSource(coord));
   }
 
   formula(mgenc) {
@@ -649,9 +662,8 @@ export class Parser {
 
     try {
       i = BigInt(this.text);
-    } catch (e) {
-      throw new ParseError(`${'Could not parse integer. Expected a number '
-                + "but got '"}${this.text}'`, Sym.NONE, this);
+    } catch (_e) {
+      throw new ParseError(`Could not parse integer. Expected a number but got '${this.text}'`, Sym.NONE, this);
     }
 
     if (isNegative) {
@@ -665,8 +677,7 @@ export class Parser {
   literalDouble(isNegative) {
     let d = parseFloat(this.text);
     if (Number.isNaN(d)) {
-      throw new ParseError(`${'Could not parse double. Expected a number '
-                + "but got '"}${this.text}'`, Sym.NONE, this);
+      throw new ParseError(`Could not parse double. Expected a number but got '${this.text}'`, Sym.NONE, this);
     }
 
     if (isNegative) {
@@ -706,7 +717,8 @@ export class Parser {
   selector() {
     if (this.sym === Sym.OperatorSequence || this.symIn(singleOpSyms)) {
       return this.binarySelector();
-    } if (this.sym === Sym.Keyword || this.sym === Sym.KeywordSequence) {
+    }
+    if (this.sym === Sym.Keyword || this.sym === Sym.KeywordSequence) {
       return this.keywordSelector();
     }
     return this.unarySelector();
@@ -728,7 +740,7 @@ export class Parser {
     this.expect(Sym.NewBlock);
     const coord = this.getCoordinate();
 
-    mgenc.addArgumentIfAbsent('$blockSelf');
+    mgenc.addArgument('$blockSelf');
 
     if (this.sym === Sym.Colon) {
       this.blockPattern(mgenc);
@@ -760,9 +772,8 @@ export class Parser {
   blockArguments(mgenc) {
     do {
       this.expect(Sym.Colon);
-      mgenc.addArgumentIfAbsent(this.argument());
-    }
-    while (this.sym === Sym.Colon);
+      mgenc.addArgument(this.newVariable(mgenc));
+    } while (this.sym === Sym.Colon);
   }
 
   variableRead(mgenc, variableName, source) {
@@ -801,9 +812,7 @@ export class Parser {
     if (fieldWrite !== null) {
       return fieldWrite;
     }
-    throw new RuntimeException(`${'Neither a variable nor a field found '
-                + 'in current scope that is named '}${variableName
-    }. Arguments are read-only.`);
+    throw new ParseError(`No such field '${variableName}' in class`, Sym.NONE, this);
   }
 
   getSymbolFromLexer() {

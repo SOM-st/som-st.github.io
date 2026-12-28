@@ -1,27 +1,27 @@
 /*
-* Copyright (c) 2014 Stefan Marr, mail@stefan-marr.de
-*
-* Permission is hereby granted, free of charge, to any person obtaining a copy
-* of this software and associated documentation files (the "Software"), to deal
-* in the Software without restriction, including without limitation the rights
-* to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-* copies of the Software, and to permit persons to whom the Software is
-* furnished to do so, subject to the following conditions:
-*
-* The above copyright notice and this permission notice shall be included in
-* all copies or substantial portions of the Software.
-*
-* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-* OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-* THE SOFTWARE.
-*/
+ * Copyright (c) 2014 Stefan Marr, mail@stefan-marr.de
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
 // @ts-check
 
-import { Primitives } from './Primitives.js';
+import { checkedIndex, Primitives } from './Primitives.js';
 import { universe } from '../vm/Universe.js';
 import { SObject } from '../vmobjects/SObject.js';
 import { SArray } from '../vmobjects/SArray.js';
@@ -60,6 +60,9 @@ function _perform(frame, args) {
   const selector = args[1];
   const rcvr = args[0];
   const invokable = rcvr.getClass().lookupInvokable(selector);
+  if (invokable === null) {
+    return rcvr.sendDoesNotUnderstand(selector, frame, [rcvr]);
+  }
   return invokable.invoke(frame, [rcvr]);
 }
 
@@ -69,34 +72,59 @@ function _performInSuperclass(frame, args) {
   const rcvr = args[0];
 
   const invokable = clazz.lookupInvokable(selector);
+  if (invokable === null) {
+    return rcvr.sendDoesNotUnderstand(selector, frame, [rcvr]);
+  }
   return invokable.invoke(frame, [rcvr]);
 }
 
-function _performWithArguments(_frame, args) {
+function _performWithArguments(frame, args) {
   const directArgs = args[2].getIndexableFields();
   const selector = args[1];
   const rcvr = args[0];
 
   const invokable = rcvr.getClass().lookupInvokable(selector);
   const newArgs = [rcvr].concat(directArgs);
+  if (invokable === null) {
+    return rcvr.sendDoesNotUnderstand(selector, frame, newArgs);
+  }
   return invokable.invoke(rcvr, newArgs);
 }
 
+function _performWithArgumentsInSuperclass(frame, args) {
+  const clazz = args[3];
+  const directArgs = args[2].getIndexableFields();
+  const selector = args[1];
+  const rcvr = args[0];
+
+  const invokable = clazz.lookupInvokable(selector);
+  const newArgs = [rcvr].concat(directArgs);
+  if (invokable === null) {
+    return rcvr.sendDoesNotUnderstand(selector, frame, newArgs);
+  }
+  return invokable.invoke(frame, newArgs);
+}
+
 function _instVarAt(_frame, args) {
-  const idx = args[1];
-  return args[0].getField(idx.getEmbeddedInteger() - 1);
+  const rcvr = args[0];
+  return rcvr.getField(checkedIndex(args[1], rcvr.getNumberOfFields()));
 }
 
 function _instVarAtPut(_frame, args) {
   const val = args[2];
-  const idx = args[1];
-  args[0].setField(idx.getEmbeddedInteger() - 1, val);
-  return val;
+  const rcvr = args[0];
+  rcvr.setField(checkedIndex(args[1], rcvr.getNumberOfFields()), val);
+  return rcvr;
 }
 
 function _instVarNamed(_frame, args) {
   const rcvr = args[0];
   const i = rcvr.getFieldIndex(args[1]);
+  if (i === -1) {
+    universe.errorExit(
+      `No such field '${args[1].getEmbeddedString()}' in class ${rcvr.getClass().getName().getString()}`
+    );
+  }
   return rcvr.getField(i);
 }
 
@@ -118,7 +146,7 @@ class ObjectPrimitives extends Primitives {
     this.installInstancePrimitive('perform:', _perform);
     this.installInstancePrimitive('perform:inSuperclass:', _performInSuperclass);
     this.installInstancePrimitive('perform:withArguments:', _performWithArguments);
-    this.installInstancePrimitive('perform:withArguments:inSuperclass:', null); // TODO: primitive implementation missing, also in RTruffleSOM...
+    this.installInstancePrimitive('perform:withArguments:inSuperclass:', _performWithArgumentsInSuperclass);
     this.installInstancePrimitive('instVarAt:', _instVarAt);
     this.installInstancePrimitive('instVarAt:put:', _instVarAtPut);
     this.installInstancePrimitive('instVarNamed:', _instVarNamed);
